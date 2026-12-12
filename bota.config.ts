@@ -7,11 +7,11 @@ const bota = defineBota({
   posts: {
     create: {},
     update: {
-      handler(args) {
-      },
-      validation(args) {
-        return { fff: "" };
-      },
+        "handler"(args) {
+            
+        },"validation"(args) {
+            return 
+        },
     },
   },
 });
