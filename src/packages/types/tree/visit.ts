@@ -12,7 +12,7 @@ export function generateTypes(
   config: FunctionReturnsConfig[],
   returns: TypeTree,
 ): TypeTree {
-  const functionNames = new Set<string>(config.map((item) => item.name));
+  const lifecycleFunctionNames = new Set<string>(config.map((item) => item.name));
   function visit(current: TypeTree, inherited: ResolvedReturns = {}): TypeTree {
     const resolved: ResolvedReturns = {
       ...inherited,
@@ -21,22 +21,22 @@ export function generateTypes(
     const output: TypeTree = {};
 
     // Apply overrides at the current level
-    for (const item of config) {
-      const value = current[item.name];
+    for (const lifeCycleFunction of config) {
+      const value = current[lifeCycleFunction.name];
 
       if (typeof value === "string" && value.trim().length > 0) {
-        resolved[item.name] = value;
+        resolved[lifeCycleFunction.name] = value;
       }
     }
 
     // Generate lifecycle signatures
-    for (const item of config) {
-      output[item.name] = generateSignature(item, resolved);
+    for (const lifeCycleFunction of config) {
+      output[lifeCycleFunction.name] = generateSignature(lifeCycleFunction, resolved);
     }
 
     // Recursively process child configurations
     for (const [key, value] of Object.entries(current)) {
-      if (functionNames.has(key)) {
+      if (lifecycleFunctionNames.has(key)) {
         continue;
       }
 

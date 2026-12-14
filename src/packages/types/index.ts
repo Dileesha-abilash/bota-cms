@@ -108,9 +108,14 @@ export async function generate() {
   const functions = extractFunctionConfigs(tableConfig,"functions");
   const emptyTypeBody = populateEmptyTypeBody(tables, methods, roles, functions, Array.from(systemFunctions));
   // console.dir(emptyTypeBody, { depth: null });
+  const returns = populateReturnTypes(
+    apiConfig,
+    emptyTypeBody,
+    systemFunctions,
+  );
   
   
-  const generated = generateTypes(functionConfig, emptyTypeBody);
+  const generated = generateTypes(functionConfig, returns);
   // console.dir(generated, { depth: null });
   
     const generatedTypeSaved = createSource(".bota/bota.config.generated.d.ts");
@@ -209,6 +214,48 @@ function extractFunctionConfigs(
 function display(node: Node | undefined) {
   if (!node) throw Error("Object Not Available");
   console.log(`${node.getKindName()} : ${node.getText()}`);
+}
+
+function populateReturnTypes(
+  apiConfig: Node,
+  returns: TypeTree,
+  lifecycleFunctions: Set<string>,
+): TypeTree {
+  if (!Node.isObjectLiteralExpression(apiConfig)) {
+    throw new Error("Invalid API configuration");
+  }
+
+  apiConfig.forEachDescendant((node, traversal) => {
+    if (
+      Node.isPropertyAssignment(node) ||
+      Node.isMethodDeclaration(node)
+    ) {
+      const name = node.getName();
+
+      if (lifecycleFunctions.has(name)) {
+        const fn = Node.isPropertyAssignment(node)
+          ? node.getInitializer()
+          : node;
+
+        if (Node.isFunctionLikeDeclaration(fn)) {
+          const path = getConfigPath(node, apiConfig);
+          const returnType = fn.getReturnType().getText(fn);
+
+          setPath(returns, path, returnType);
+
+          traversal.skip();
+          return;
+        }
+      }
+    }
+
+    // Do not traverse function bodies
+    if (Node.isFunctionLikeDeclaration(node)) {
+      traversal.skip();
+    }
+  });
+
+  return returns;
 }
 
 function populateEmptyTypeBody(
