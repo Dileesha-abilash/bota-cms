@@ -16,7 +16,7 @@ export const functionConfig: FunctionReturnsConfig[] = [
   {
     name: "validation",
     returns: "unknown",
-    staticArgs: "Request",
+    staticArgs: "BotaRequest",
   },
   {
     name: "handler",
