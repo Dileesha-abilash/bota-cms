@@ -16,3 +16,4 @@ export function createProperties(name: string, value: string | TypeTree) {
           },
   };
 }
+
