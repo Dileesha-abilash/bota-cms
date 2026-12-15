@@ -26,7 +26,7 @@ type Config<
   tables: Tables;
   methods: Method[];
   roles: Roles;
-  functions: FunctionConfig<Tables, Roles>[];
+  functions?: FunctionConfig<Tables, Roles>[];
   defaultRole: Roles[number];
 };
 function getPath(object: unknown, path: string[]): unknown {
