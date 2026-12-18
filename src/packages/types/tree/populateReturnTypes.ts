@@ -1,7 +1,7 @@
 import { Node } from "ts-morph";
-import { getConfigPath } from "./tree/get-path";
-import { setPath } from "./tree/set-path";
-import type { TypeTree } from "./tree/type-tree";
+import { getConfigPath } from "./get-path";
+import { setPath } from "./set-path";
+import type { TypeTree } from "./type-tree";
 
 export function populateReturnTypes(
   apiConfig: Node,

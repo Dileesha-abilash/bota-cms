@@ -2,6 +2,7 @@ import {
   Node,
   ObjectLiteralExpression,
   SyntaxKind,
+  VariableDeclarationKind,
   type CodeBlockWriter,
 } from "ts-morph";
 import { functionConfig, systemFunctions } from "./default/system-functions";
@@ -15,6 +16,8 @@ import { extractPropertyValues } from "./tree/extractPropertyValues";
 import { populateReturnTypes } from "./tree/populateReturnTypes";
 import { populateEmptyTypeBody } from "./default/populateEmptyTypeBody";
 import { extractFunctionConfigs } from "./extract/extractFunctionConfigs";
+import { extractValidationTree } from "./tree/extract-validation-tree";
+import { writeValidationTree } from "./tree/write-validation-tree";
 
 const source = initSource("bota.config.ts");
 export async function generate() {
@@ -25,6 +28,11 @@ export async function generate() {
   const apiConfig = argsOfDefineBota[1];
   if (!Node.isObjectLiteralExpression(tableConfig) || !apiConfig)
     throw Error("Invalid configuration");
+  const defaultRole = tableConfig
+    .getPropertyOrThrow("defaultRole")
+    .asKindOrThrow(SyntaxKind.PropertyAssignment)
+    .getInitializerIfKindOrThrow(SyntaxKind.StringLiteral)
+    .getLiteralValue();
 
   const methods = extractPropertyValues(tableConfig, "methods");
   // console.log(methods);
@@ -45,7 +53,22 @@ export async function generate() {
   const generated = generateTypes(functionConfig, returns);
   // console.dir(generated, { depth: null });
 
+  // Validation tree generation
+  const validation = extractValidationTree(
+    tables,
+    methods,
+    roles,
+    functions,
+    apiConfig,
+    defaultRole,
+  );
+
+
+
   const generatedTypeSaved = createSource(".bota/bota.config.generated.d.ts");
+
+
+
 
   generatedTypeSaved.addImportDeclaration({
     moduleSpecifier: "bota-cms",
@@ -65,6 +88,28 @@ export async function generate() {
 
   await generatedTypeSaved.save();
 
+  const validationSource = createSource(
+    ".bota/bota.validation.generated.ts",
+  );
+
+  validationSource.addImportDeclaration({
+    moduleSpecifier: "arktype",
+    namedImports: ["type"],
+  });
+
+  validationSource.addVariableStatement({
+    isExported: true,
+    declarationKind: VariableDeclarationKind.Const,
+    declarations: [
+      {
+        name: "validationTree",
+        initializer: (writer) => {
+          writeValidationTree(writer, validation);
+        },
+      },
+    ],
+  });
+  await validationSource.save()
 
 }
 

@@ -1,6 +1,6 @@
 import { Node } from "ts-morph";
 import type { ExtractedFunctionConfig } from "./ExtractedFunctionConfig";
-import { extractPropertyValues } from "./tree/extractPropertyValues";
+import { extractPropertyValues } from "../tree/extractPropertyValues";
 
 export function extractFunctionConfigs(
   node: Node | undefined,
