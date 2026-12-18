@@ -3,7 +3,18 @@ import { type } from "arktype";
 import { eq } from "drizzle-orm";
 import { defineBota, defineBotaFunctions, type BotaRegistry } from "bota-cms";
 import * as schema from "./schema";
-import { bota, db, defaults, tables } from "./bota.config";
+import {
+  BotaError,
+  defineError,
+  methodNotAllowed,
+  forbidden,
+  badRequest,
+  unauthorized,
+  notFound,
+  conflict,
+  tooManyRequests,
+} from "bota-cms";
+import { denied, bota, db, defaults, tables } from "./bota.config";
 import { validationTree } from "./.bota/bota.validation.generated";
 
 assert.deepEqual([...tables], ["post", "channel"]);
@@ -109,6 +120,51 @@ assert.throws(() => Reflect.apply(readonly.defaultCreate, null, ["post"]));
 assert.throws(() =>
   Reflect.apply(bota.api, null, [{ table: "internal", method: "read", request }]),
 );
+// A table-level denial stops the global CRUD handler, but a closer override wins.
+const blocked = bota.api({ table: "channel", method: "update", request });
+assert.throws(
+  () => blocked.handler({ name: "changed" }),
+  (error) => error === denied,
+);
+const disabled = bota.api({ table: "channel", method: "delete", request });
+assert.equal(disabled.handler, methodNotAllowed);
+assert.throws(() => disabled.handler(), {
+  name: "BotaError",
+  status: 405,
+  code: "METHOD_NOT_ALLOWED",
+});
+const restricted = bota.api({
+  table: "channel",
+  method: "create",
+  request: { ...request, role: { role: "student" } },
+});
+assert.throws(() => restricted.handler({ name: "secret" }), { status: 403 });
+assert.deepEqual(await bota.api({ table: "channel", method: "read", request }).handler(), [
+  { id: 1, name: "Bota" },
+]);
+for (const [fail, status] of [
+  [badRequest, 400],
+  [unauthorized, 401],
+  [forbidden, 403],
+  [notFound, 404],
+  [methodNotAllowed, 405],
+  [conflict, 409],
+  [tooManyRequests, 429],
+] as const) {
+  assert.throws(fail, (error) => error instanceof BotaError && error.status === status);
+}
+let calls = 0;
+const lazy = defineError(() => new Error(String(++calls)));
+assert.equal(calls, 0);
+assert.throws(lazy, { message: "1" });
+assert.throws(lazy, { message: "2" });
+if (false) {
+  // @ts-expect-error defineError requires an Error or an Error factory
+  defineError("Unauthorized");
+  const impossible: never = disabled.handler();
+  // An existing generated factory slot should accept a denial immediately.
+  const replaceFactory: BotaRegistry = {post: {create: {handler: methodNotAllowed}}};
+}
 db.$client.close();
 
 const manual = defaults.defaultValidation('{name:"string", age:"number"}');

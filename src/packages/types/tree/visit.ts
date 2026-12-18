@@ -293,7 +293,11 @@ function build(
 
     for (const hook of ["handler", "validation"] as const) {
       const kind = local?.[hook]?.kind;
-      if (kind) signatures[hook] = "{ readonly __botaKind: " + JSON.stringify(kind) + " }";
+      if (kind) {
+        const marker = "{ readonly __botaKind: " + JSON.stringify(kind) + " }";
+        // Allow a configured CRUD factory to be blocked before regeneration.
+        signatures[hook] = hook === "handler" ? marker + ' | import("bota-cms").ErrorHandler' : marker;
+      }
     }
     const out: TypeTree = Object.create(null);
     for (const fn of config) {

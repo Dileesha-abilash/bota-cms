@@ -1,5 +1,12 @@
 import { type } from "arktype";
-import { defineBota, defineBotaTables, defineBotaFunctions } from "bota-cms";
+import {
+  defineError,
+  methodNotAllowed,
+  forbidden,
+  defineBota,
+  defineBotaTables,
+  defineBotaFunctions,
+} from "bota-cms";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 export const db = drizzle("file::memory:");
@@ -7,6 +14,8 @@ export const tables = defineBotaTables(schema).exclude(["internal", "channel"]).
 const methods = ["create", "read", "update", "delete"] as const;
 export const defaults = defineBotaFunctions(db, schema, methods);
 const { defaultCreate: insert, defaultHandler, defaultValidation } = defaults;
+export const denied = new Error("Unauth");
+const Unauth = defineError(denied);
 export const bota = defineBota(
   {
     tables,
@@ -38,7 +47,11 @@ export const bota = defineBota(
       },
     },
     channel: {
+      handler: Unauth,
+      delete: { handler: methodNotAllowed },
       create: {
+        handler: insert,
+        student: { handler: forbidden },
         validation: type({ name: "string > 0" }),
       },
       summary: {
@@ -47,6 +60,7 @@ export const bota = defineBota(
         },
       },
       read: {
+        handler: defaultHandler,
         onSuccess(rows) {
           rows.map((row) => row.name);
         },
