@@ -1,3 +1,5 @@
+import type { Method } from "./types/Method";
+
 export interface BotaRegistry { }
 export interface BotaRequest {
   body: unknown;
@@ -7,8 +9,6 @@ export interface BotaRequest {
   };
   optional?: unknown;
 }
-type Method = "read" | "create" | "update" | "delete";
-
 export type FunctionConfig<
   Tables extends readonly string[],
   Roles extends readonly string[],
