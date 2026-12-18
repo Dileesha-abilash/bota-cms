@@ -10,7 +10,7 @@ import {
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 export const db = drizzle("file::memory:");
-export const tables = defineBotaTables(schema).exclude(["internal", "channel"]).include("channel");
+export const tables = defineBotaTables(schema).excludeAll().include(["post", "channel"]);
 const methods = ["create", "read", "update", "delete"] as const;
 export const defaults = defineBotaFunctions(db, schema, methods);
 const { defaultCreate: insert, defaultHandler, defaultValidation } = defaults;

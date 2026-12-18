@@ -14,6 +14,8 @@ type Members<A extends readonly unknown[]> = A[number] extends infer V
   : never;
 
 export type TableSelection<All extends string, Active extends All = All> = readonly Active[] & {
+  /** Clear the selection while preserving every schema key for include(). */
+  excludeAll(): TableSelection<All, never>;
   include<const A extends Names<All>>(
     ...names: A
   ): TableSelection<All, Active | (Members<A> & All)>;
@@ -39,6 +41,7 @@ export function defineBotaTables<const S extends Record<string, unknown>>(
     }
     return Object.freeze(
       Object.defineProperties(active, {
+        excludeAll: { value: () => select([]) },
         include: { value: (...names: Names<string>) => change(names, true) },
         exclude: { value: (...names: Names<string>) => change(names, false) },
       }),

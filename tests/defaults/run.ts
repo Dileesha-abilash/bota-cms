@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { type } from "arktype";
 import { eq } from "drizzle-orm";
-import { defineBota, defineBotaFunctions, type BotaRegistry } from "bota-cms";
+import { defineBota, defineBotaTables, defineBotaFunctions, type BotaRegistry } from "bota-cms";
 import * as schema from "./schema";
 import {
   BotaError,
@@ -17,6 +17,15 @@ import {
 import { denied, bota, db, defaults, tables } from "./bota.config";
 import { validationTree } from "./.bota/bota.validation.generated";
 
+const all = defineBotaTables(schema);
+const empty = all.exclude(["internal", "channel"]).include("channel").excludeAll();
+const onlyPost = empty.include(["post"]);
+assert.deepEqual([...empty], []);
+assert(Object.isFrozen(empty));
+assert.deepEqual([...empty.excludeAll()], []);
+assert.deepEqual([...onlyPost], ["post"]);
+assert.deepEqual([...onlyPost.include("channel").exclude("post")], ["channel"]);
+assert(all.includes("internal"));
 assert.deepEqual([...tables], ["post", "channel"]);
 const request = { body: { title: "Hello" }, role: { role: "guest" } } as const;
 const direct = bota.api({ table: "channel", method: "create", request });
@@ -57,6 +66,12 @@ if (false) {
   const wrong: Validation = type({ name: "number" });
   // @ts-expect-error the callback must produce the same fields
   const wrongCallback: Validation = () => type({ name: "number" });
+  const none: readonly never[] = empty;
+  const selected: (typeof onlyPost)[number] = "post";
+  // @ts-expect-error a previously selected table is no longer active
+  const excluded: (typeof onlyPost)[number] = "channel";
+  // @ts-expect-error non-table exports remain invalid after resetting
+  empty.include(["unrelated"]);
   const registry = {} as BotaRegistry;
   registry.channel?.read?.getNames;
   registry.channel?.read?.student?.getNames;

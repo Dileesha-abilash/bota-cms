@@ -204,16 +204,18 @@ flowchart TD
   A --> Q["Drizzle executes SQL"]
 ```
 
-`defineBotaTables(schema)` returns a frozen array of SQLite table export keys with typed helpers. Each call returns a new selection. Both helpers accept an array or individual names.
+`defineBotaTables(schema)` returns a frozen array of SQLite table export keys with typed helpers. Each call returns a new selection. `include` and `exclude` accept an array or individual names.
 
 ```ts
 const all = defineBotaTables(schema);
 const hidden = all.exclude(["posts"]);
 const restored = hidden.include("posts");
+const onlyPosts = all.excludeAll().include(["posts"]);
+type Selected = (typeof onlyPosts)[number]; // "posts"
 ```
 
 - `include` adds an existing table back. It cannot introduce an arbitrary alias.
-- New SQLite tables enter the default selection automatically. For a fixed allowlist, use `const tables = ["posts"] as const`.
+- New SQLite tables enter the default selection automatically. Use `excludeAll().include([...])` for a fixed allowlist. The empty selection keeps every schema table available for autocomplete in `include`.
 - Selection limits `bota.api()`. Direct factories still have access to the schema passed to `defineBotaFunctions`.
 - Drizzle owns foreign keys, joins and transactions. Bota does not traverse relations automatically. Put a join or a projection such as `getTitles` in a custom handler.
 
