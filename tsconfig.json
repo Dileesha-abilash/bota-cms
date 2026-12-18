@@ -27,7 +27,7 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false,
     "paths": {
-      "bota-cms": ["./src/index.ts"]
+      "bota-cms": ["./src/packages/core/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "bota.config.ts", ".bota/**/*.d.ts"]

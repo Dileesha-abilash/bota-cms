@@ -1,7 +1,3 @@
-import { parseSchemaText, type ValidText, type SchemaFromText } from "./schema-text";
-import { type as ark } from "arktype";
-import { type BuildSchema, createInsertSchema, createUpdateSchema } from "drizzle-orm/arktype";
-import type { TableNames } from "./tables";
 import { is } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import {
@@ -12,9 +8,15 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 // Accept only the operations Bota calls. Keep the original db instance intact.
-export type DrizzleCrud = Pick<LibSQLDatabase<any>, "select" | "insert" | "update" | "delete">;
+export type DrizzleCrud = Pick<
+  LibSQLDatabase<any>,
+  "select" | "insert" | "update" | "delete"
+>;
 
-function createTableHandlers<TTable extends AnySQLiteTable>(db: DrizzleCrud, table: TTable) {
+function createTableHandlers<TTable extends AnySQLiteTable>(
+  db: DrizzleCrud,
+  table: TTable,
+) {
   return {
     create(values: SQLiteInsertValue<TTable>) {
       return db.insert(table).values(values);
@@ -32,45 +34,22 @@ function createTableHandlers<TTable extends AnySQLiteTable>(db: DrizzleCrud, tab
   };
 }
 
-type TableHandlers<TTable extends AnySQLiteTable> = ReturnType<typeof createTableHandlers<TTable>>;
+type TableHandlers<TTable extends AnySQLiteTable> =
+  ReturnType<typeof createTableHandlers<TTable>>;
 
 type Method = keyof TableHandlers<AnySQLiteTable>;
 
-type Validator<T extends AnySQLiteTable, M extends Method> = M extends "create"
-  ? BuildSchema<"insert", T["_"]["columns"], undefined>
-  : M extends "update"
-    ? BuildSchema<"update", T["_"]["columns"], undefined>
-    : ark.instantiate<{ "+": "reject" }>;
+type TableNames<TSchema> = {
+  [K in keyof TSchema]-?: TSchema[K] extends AnySQLiteTable ? K : never;
+}[keyof TSchema] & string;
 
-function validators(table: AnySQLiteTable): Record<Method, () => unknown> {
-  return {
-    create: () => createInsertSchema(table),
-    update: () => createUpdateSchema(table),
-    read: () => ark({ "+": "reject" }),
-    delete: () => ark({ "+": "reject" }),
-  };
-}
+type BotaPath<TSchema, TMethods extends readonly Method[]> =
+  `${TableNames<TSchema>}.${TMethods[number]}`;
 
-type Routes<S, M extends Method> = {
-  [K in TableNames<S>]: {
-    [P in M]: {
-      handler: TableHandlers<Extract<S[K], AnySQLiteTable>>[P];
-      validation: Validator<Extract<S[K], AnySQLiteTable>, P>;
-    };
-  };
-};
-
-type BotaPath<
-  TSchema,
-  TMethods extends readonly Method[],
-> = `${TableNames<TSchema>}.${TMethods[number]}`;
-
-type PathHandler<
-  TSchema,
-  TPath extends string,
-> = TPath extends `${infer Name extends keyof TSchema & string}.${infer Op extends Method}`
-  ? TableHandlers<Extract<TSchema[Name], AnySQLiteTable>>[Op]
-  : never;
+type PathHandler<TSchema, TPath extends string> =
+  TPath extends `${infer Name extends keyof TSchema & string}.${infer Op extends Method}`
+    ? TableHandlers<Extract<TSchema[Name], AnySQLiteTable>>[Op]
+    : never;
 
 export function defineBotaFunctions<
   TDatabase extends DrizzleCrud,
@@ -79,12 +58,16 @@ export function defineBotaFunctions<
 >(db: TDatabase, schema: TSchema, methods: TMethods) {
   const allowedMethods = new Set<string>(methods);
 
-  type EnabledTable<M extends Method> = M extends TMethods[number] ? TableNames<TSchema> : never;
+  type EnabledTable<M extends Method> =
+    M extends TMethods[number] ? TableNames<TSchema> : never;
 
   type Table<N extends TableNames<TSchema>> = Extract<TSchema[N], AnySQLiteTable>;
 
   // Both entry points use the same runtime checks, including calls from JS.
-  function lookup<N extends TableNames<TSchema>>(tableName: N, methodName: string): Table<N> {
+  function resolve<N extends TableNames<TSchema>>(
+    tableName: N,
+    methodName: string,
+  ): TableHandlers<Table<N>> {
     if (!Object.hasOwn(schema, tableName)) {
       throw new Error(`Unknown table: ${tableName}`);
     }
@@ -98,35 +81,7 @@ export function defineBotaFunctions<
     }
 
     // The runtime check confirms the SQLite table selected by N.
-    return table as Table<N>;
-  }
-
-  function resolve<N extends TableNames<TSchema>>(name: N, method: string) {
-    return createTableHandlers(db, lookup(name, method));
-  }
-
-  const cache = new Map<string, unknown>();
-  function defaultValidation<const S extends string>(
-    definition: S & ValidText<S>,
-  ): ark.instantiate<SchemaFromText<S>>;
-  function defaultValidation<const D>(definition: ark.validate<D>): ark.instantiate<D>;
-  function defaultValidation<N extends TableNames<TSchema>, M extends TMethods[number]>(
-    name: N,
-    method: M,
-  ): Routes<TSchema, TMethods[number]>[N][M]["validation"];
-  function defaultValidation(name: unknown, method?: Method): unknown {
-    if (arguments.length === 1) {
-      if (typeof name === "string" && name.trim().startsWith("{")) {
-        if (!name.trim().endsWith("}")) throw Error("Missing closing brace");
-        return ark.raw(parseSchemaText(name));
-      }
-      return ark.raw(name);
-    }
-    if (typeof name !== "string" || !method) throw Error("Expected table and method");
-    const table = lookup(name as TableNames<TSchema>, method);
-    const key = JSON.stringify([name, method]);
-    if (!cache.has(key)) cache.set(key, validators(table)[method]());
-    return cache.get(key);
+    return createTableHandlers(db, table as Table<N>);
   }
 
   /** Bind the table once and reuse the returned insert function. */
@@ -159,39 +114,24 @@ export function defineBotaFunctions<
       throw new Error(`Invalid path: ${path}`);
     }
     // split() widens the table segment to string. resolve checks it at runtime.
-    if (!allowedMethods.has(methodName)) throw Error("Disabled method: " + methodName);
-    // Dispatch through the same four factories that callers can use directly.
-    const factories = {
-      create: defaultCreate,
-      read: defaultRead,
-      update: defaultUpdate,
-      delete: defaultDelete,
-    };
-    if (!Object.hasOwn(factories, methodName)) throw Error("Unsupported method: " + methodName);
-    return (factories[methodName as Method] as (name: string) => unknown)(tableName) as PathHandler<
-      TSchema,
-      TPath
-    >;
-  }
-
-  function mark<K extends Method | "handler" | "validation", F extends Function>(
-    kind: K,
-    factory: F,
-  ) {
-    // The routes field is type-only. The generator reads it through TypeScript.
-    return Object.assign(factory, { __botaKind: kind }) as F & {
-      readonly __botaKind: K;
-      readonly __botaRoutes?: Routes<TSchema, TMethods[number]>;
-      readonly __botaSchema?: TSchema;
-    };
+    const handlers = resolve(tableName as TableNames<TSchema>, methodName);
+    switch (methodName) {
+      case "create":
+      case "read":
+      case "update":
+      case "delete":
+        // The runtime checks above establish the table and operation for TPath.
+        return handlers[methodName] as PathHandler<TSchema, TPath>;
+      default:
+        throw new Error(`Unsupported method: ${methodName}`);
+    }
   }
 
   return {
-    defaultHandler: mark("handler", defaultHandler),
-    defaultCreate: mark("create", defaultCreate),
-    defaultRead: mark("read", defaultRead),
-    defaultUpdate: mark("update", defaultUpdate),
-    defaultDelete: mark("delete", defaultDelete),
-    defaultValidation: mark("validation", defaultValidation),
+    defaultHandler,
+    defaultCreate,
+    defaultRead,
+    defaultUpdate,
+    defaultDelete,
   };
 }
