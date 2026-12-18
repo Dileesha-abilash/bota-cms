@@ -18,6 +18,7 @@ export function extractValidationTree(
     functions: readonly CustomFunctionConfig[],
     apiConfig: Node,
     defaultRole: string,
+    validationOverrides: ReadonlyMap<string, string | undefined> = new Map(),
 ): ValidationTree {
     if (!Node.isObjectLiteralExpression(apiConfig)) {
         throw new Error("Invalid API configuration");
@@ -117,6 +118,11 @@ export function extractValidationTree(
         role: string,
         customFunction?: string,
     ): string | undefined {
+        const endpoint = JSON.stringify(customFunction
+            ? [table, method, role, customFunction]
+            : [table, method, role]);
+        if (validationOverrides.has(endpoint)) return validationOverrides.get(endpoint);
+
         const paths: string[][] = [];
 
         // Custom function fallback

@@ -1,5 +1,5 @@
-import type { ExtractedFunctionConfig } from ".";
-import type { TypeTree } from "./tree/type-tree";
+import type { ExtractedFunctionConfig } from "../extract/ExtractedFunctionConfig";
+import type { TypeTree } from "../tree/type-tree";
 
 export function populateEmptyTypeBody(
   tables: string[],
@@ -13,8 +13,15 @@ export function populateEmptyTypeBody(
 
   const body = createLifecycle();
 
+  for (const fn of customFunctions) {
+    body[fn.name] = createLifecycle();
+  }
+
   for (const table of tables) {
     const tableBody = createLifecycle();
+    for (const fn of customFunctions.filter(fn => fn.tables.includes(table))) {
+      tableBody[fn.name] = createLifecycle();
+    }
 
     for (const method of methods) {
       const methodBody = createLifecycle();
