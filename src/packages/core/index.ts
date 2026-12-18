@@ -157,5 +157,10 @@ export function defineBota<
     return { validation, handler, onSuccess, onError };
   }
 
+
+  function types(path: string) {
+
+  }
+
   return { api, config: define, };
 }
