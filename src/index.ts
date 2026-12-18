@@ -12,3 +12,4 @@ export {
 export type {
     Method
 } from './packages/core/types/Method'
+export { defineBotaTables, type TableSelection } from "./packages/default-functions/drizzle/sqlite-core/tables";

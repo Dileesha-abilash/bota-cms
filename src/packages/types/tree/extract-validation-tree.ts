@@ -1,3 +1,4 @@
+import { fallbackPaths } from "../../core/fallback";
 import { Node } from "ts-morph";
 
 export type ValidationTree = {
@@ -123,41 +124,7 @@ export function extractValidationTree(
             : [table, method, role]);
         if (validationOverrides.has(endpoint)) return validationOverrides.get(endpoint);
 
-        const paths: string[][] = [];
-
-        // Custom function fallback
-        if (customFunction) {
-            paths.push([table, method, role, customFunction]);
-
-            if (role !== defaultRole) {
-                paths.push([
-                    table,
-                    method,
-                    defaultRole,
-                    customFunction,
-                ]);
-            }
-
-            paths.push(
-                [table, method, customFunction],
-                [table, customFunction],
-                [customFunction],
-            );
-        }
-
-        // Default validation fallback
-        paths.push([table, method, role]);
-
-        if (role !== defaultRole) {
-            paths.push([table, method, defaultRole]);
-        }
-
-        paths.push(
-            [table, method],
-            [table],
-            [],
-        );
-
+        const paths = fallbackPaths([table,method,role],defaultRole,customFunction);
         // First matching validation wins
         for (const path of paths) {
             const validation = getValidation(path);

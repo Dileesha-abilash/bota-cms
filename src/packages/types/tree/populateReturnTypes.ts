@@ -13,6 +13,7 @@ export interface ReturnAnalysis {
   defaultRole: string;
   customNames: string[];
   systemFunctions: ReadonlySet<string>;
+  schemaImports: Map<string,string>;
   validationOverrides: Map<string, string | undefined>;
 }
 
@@ -74,6 +75,7 @@ export function populateReturnTypes(
     defaultRole,
     customNames,
     systemFunctions,
+    schemaImports: new Map(),
     validationOverrides: new Map(),
   };
 }
