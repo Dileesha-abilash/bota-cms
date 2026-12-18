@@ -22,11 +22,13 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts",
     "typecheck": "tsc --noEmit",
-    "prepublishOnly": "bun run build && bun run typecheck"
+    "prepublishOnly": "bun run build && bun run typecheck",
+    "test:inference": "bun tests/lifecycle-inference.ts"
   },
   "devDependencies": {
     "tsup": "^8.0.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "arktype": "^2.2.10"
   },
   "dependencies": {
     "ts-morph": "^28.0.0"

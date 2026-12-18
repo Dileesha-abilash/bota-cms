@@ -1,43 +1,77 @@
-import { Node } from "ts-morph";
-import { getConfigPath } from "./get-path";
-import { setPath } from "./set-path";
+import {
+  Node,
+  SyntaxKind,
+  type ObjectLiteralExpression,
+} from "ts-morph";
+
 import type { TypeTree } from "./type-tree";
 
+export interface ReturnAnalysis {
+  api: ObjectLiteralExpression;
+  shape: TypeTree;
+  roles: string[];
+  defaultRole: string;
+  customNames: string[];
+  systemFunctions: ReadonlySet<string>;
+}
+
+/**
+ * Preserve the source nodes so generateTypes can repeatedly ask
+ * TypeScript for fresh semantic types after contextual typing changes.
+ */
 export function populateReturnTypes(
   apiConfig: Node,
-  returns: TypeTree,
-  lifecycleFunctions: Set<string>): TypeTree {
+  emptyTypeBody: TypeTree,
+  systemFunctions: ReadonlySet<string>,
+): ReturnAnalysis {
   if (!Node.isObjectLiteralExpression(apiConfig)) {
-    throw new Error("Invalid API configuration");
+    throw Error("Expected a literal Bota API definition");
   }
 
-  apiConfig.forEachDescendant((node, traversal) => {
-    if (Node.isPropertyAssignment(node) ||
-      Node.isMethodDeclaration(node)) {
-      const name = node.getName();
+  const call = apiConfig.getParentIfKind(SyntaxKind.CallExpression);
+  const config = call?.getArguments()[0];
 
-      if (lifecycleFunctions.has(name)) {
-        const fn = Node.isPropertyAssignment(node)
-          ? node.getInitializer()
-          : node;
+  if (!Node.isObjectLiteralExpression(config)) {
+    throw Error("Expected defineBota(config, api)");
+  }
 
-        if (Node.isFunctionLikeDeclaration(fn)) {
-          const path = getConfigPath(node, apiConfig);
-          const returnType = fn.getReturnType().getText(fn);
+  const tableConfig = config;
+  const defaultRole = tableConfig.getPropertyOrThrow("defaultRole")
+    .asKindOrThrow(SyntaxKind.PropertyAssignment)
+    .getInitializerIfKindOrThrow(SyntaxKind.StringLiteral)
+    .getLiteralValue();
 
-          setPath(returns, path, returnType);
+  function array(name: string) {
+    const p = tableConfig.getProperty(name);
+    if (!p) return [];
+    return p.asKindOrThrow(SyntaxKind.PropertyAssignment)
+      .getInitializerIfKindOrThrow(SyntaxKind.ArrayLiteralExpression)
+      .getElements();
+  }
 
-          traversal.skip();
-          return;
-        }
-      }
-    }
+  const roles = array("roles").map(n =>
+    n.asKindOrThrow(SyntaxKind.StringLiteral).getLiteralValue(),
+  );
 
-    // Do not traverse function bodies
-    if (Node.isFunctionLikeDeclaration(node)) {
-      traversal.skip();
-    }
+  if (!roles.includes(defaultRole)) {
+    throw Error("defaultRole must appear in roles");
+  }
+
+  const customNames = array("functions").map(n => {
+    if (Node.isStringLiteral(n)) return n.getLiteralValue();
+    return n.asKindOrThrow(SyntaxKind.ObjectLiteralExpression)
+      .getPropertyOrThrow("name")
+      .asKindOrThrow(SyntaxKind.PropertyAssignment)
+      .getInitializerIfKindOrThrow(SyntaxKind.StringLiteral)
+      .getLiteralValue();
   });
 
-  return returns;
+  return {
+    api: apiConfig,
+    shape: emptyTypeBody,
+    roles,
+    defaultRole,
+    customNames,
+    systemFunctions,
+  };
 }

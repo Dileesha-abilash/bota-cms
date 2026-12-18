@@ -1,16 +1,12 @@
 import {
   Node,
-  ObjectLiteralExpression,
   SyntaxKind,
   VariableDeclarationKind,
-  type CodeBlockWriter,
 } from "ts-morph";
 import { functionConfig, systemFunctions } from "./default/system-functions";
 import { initSource } from "./source/init-source";
 import { createSource } from "./source/create-source";
-import { createReturnsBase } from "./default/create-return-base";
 import { generateTypes } from "./tree/visit";
-import { writeTypeTree } from "./tree/write-tree";
 import { createProperties } from "./tree/create-properties";
 import { extractPropertyValues } from "./tree/extractPropertyValues";
 import { populateReturnTypes } from "./tree/populateReturnTypes";
@@ -19,9 +15,10 @@ import { extractFunctionConfigs } from "./extract/extractFunctionConfigs";
 import { extractValidationTree } from "./tree/extract-validation-tree";
 import { writeValidationTree } from "./tree/write-validation-tree";
 
-const source = initSource("bota.config.ts");
 export async function generate() {
-  const defineNode = source.getFirstDescendantByKind(SyntaxKind.CallExpression);
+  const source = initSource("bota.config.ts");
+  const defineNode = source.getDescendantsOfKind(SyntaxKind.CallExpression)
+    .find(node => node.getExpression().getText() === "defineBota");
   const argsOfDefineBota = defineNode?.getArguments();
   if (!argsOfDefineBota) throw Error("Define Bota is Not Available");
   const tableConfig = argsOfDefineBota[0];
