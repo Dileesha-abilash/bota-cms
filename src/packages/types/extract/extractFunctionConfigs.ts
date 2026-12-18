@@ -10,7 +10,6 @@ export function extractFunctionConfigs(
 
   const propertyNode = node.getProperty(property);
 
-  if (!propertyNode) return [];
   if (!Node.isPropertyAssignment(propertyNode))
     throw Error("Invalid function configuration");
 
