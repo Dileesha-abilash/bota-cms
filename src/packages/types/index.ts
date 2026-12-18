@@ -95,13 +95,6 @@ export async function generate() {
     namedImports: ["type"],
   });
 
-  if (returns.schemaImports.size) {
-    validationSource.addImportDeclaration({moduleSpecifier:"drizzle-orm/arktype",
-      namedImports:["createInsertSchema","createUpdateSchema"]});
-    for (const [moduleSpecifier, namespaceImport] of returns.schemaImports)
-      validationSource.addImportDeclaration({moduleSpecifier,namespaceImport});
-  }
-
   validationSource.addVariableStatement({
     isExported: true,
     declarationKind: VariableDeclarationKind.Const,
