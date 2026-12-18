@@ -26,9 +26,10 @@
     "test:inference": "bun tests/lifecycle-inference.ts"
   },
   "devDependencies": {
+    "arktype": "^2.2.10",
+    "drizzle-orm": "1.0.0-rc.6",
     "tsup": "^8.0.0",
-    "typescript": "5.9.3",
-    "arktype": "^2.2.10"
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "ts-morph": "^28.0.0"
