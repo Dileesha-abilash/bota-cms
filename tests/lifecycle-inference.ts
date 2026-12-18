@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { type } from "arktype";
 import { Project } from "ts-morph";
 import { generate } from "../src/packages/types";
 
@@ -20,6 +22,13 @@ try {
   process.chdir(fixture);
 
   const generatedPath = join(fixture, ".bota/bota.config.generated.d.ts");
+  const validationPath = join(fixture, ".bota/bota.validation.generated.ts");
+  const generatedValidation = () => readFileSync(validationPath, "utf8");
+  let version = 0;
+  const loadSchema = async () => {
+    const module = await import(pathToFileURL(validationPath).href + "?v=" + (++version));
+    return module.validationTree.post.create.guest;
+  };
   function setup(body: string, withFunctions = true) {
     writeFileSync(join(fixture, "bota.config.ts"), `
       import { type } from "arktype";
@@ -55,8 +64,14 @@ try {
   assert.match(initial, /Awaited<string>/);
   assert.match(initial, /args: boolean/);
   setup('validation() { return type({name:"string"}); }, handler: fun');
-  await assert.rejects(generate(), /but handler requires string/);
-  assert.equal(readFileSync(generatedPath, "utf8"), initial);
+  await generate();
+  assert.notEqual(readFileSync(generatedPath, "utf8"), initial);
+  assert.match(generatedValidation(), /type\("string"\)/);
+  assert.match(readFileSync(generatedPath, "utf8"), /readonly infer: string/);
+  // The conflicting user-written validator remains a type error, but
+  // both generated files are now available to guide the editor.
+  const invalid = new Project({ tsConfigFilePath: join(fixture, "tsconfig.json") });
+  assert.ok(invalid.getPreEmitDiagnostics().length > 0);
 
   setup('validation() { return type("string"); }, handler: fun, onSuccess(n) { n.toFixed(); }');
   await generate();
@@ -64,8 +79,25 @@ try {
   setup('validation() { return type({name:"string", age:"number"}); }, handler(args: {name: string}) { return args.name; }');
   await generate();
   check();
+  assert.match(generatedValidation(), /age:\"number\"/);
   setup('validation() { return type({name:"number"}); }, handler(args: {name: string}) {}');
-  await assert.rejects(generate(), /but handler requires/);
+  await generate();
+  assert.match(generatedValidation(), /type\(\{"name":"string"\}\)/);
+  setup('validation() {return type({name:"string"})}, handler(args: {age: number}) {return args.age}');
+  await generate();
+  assert.match(generatedValidation(), /type\(\{"age":"number"\}\)/);
+  const schema = await loadSchema();
+  assert.deepEqual(schema({age: 42}), {age: 42});
+  assert.ok(schema({name:"Alice"}) instanceof type.errors);
+  setup('handler(args: {age: number; name?: string; tags: string[]; flag: "yes" | "no"}) {return args.age}');
+  await generate();
+  assert.match(generatedValidation(), /"age":"number"/);
+  assert.match(generatedValidation(), /"name\?"/);
+  assert.match(generatedValidation(), /"tags"/);
+  const complex = await loadSchema();
+  assert.ok(!(complex({age: 42, tags:["a"], flag:"yes"}) instanceof type.errors));
+  assert.ok(complex({age: 42, tags:[7], flag:"yes"}) instanceof type.errors);
+  check();
   setup('validation() { return type("string").pipe(s => s.length); }, async handler(n) { return n.toFixed(); }, onSuccess(s) { s.toUpperCase(); }');
   await generate();
   check();

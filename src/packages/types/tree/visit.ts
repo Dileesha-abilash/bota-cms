@@ -4,6 +4,7 @@ import {
   type SourceFile, type Type,
 } from "ts-morph";
 import type { ReturnAnalysis } from "./populateReturnTypes";
+import { typeToValidation } from "./type-to-validation";
 
 import type { TypeTree } from "./type-tree";
 import type { FunctionReturnsConfig } from "../default/system-functions";
@@ -91,7 +92,8 @@ function build(
   target: SourceFile,
 ) {
   const rows = collect(returns.api);
-  const issues = new Set<string>();
+  const issues = new Map<string, string>();
+  const validationOverrides = new Map<string, string | undefined>();
   const print = (t?: Type) => t?.getText(
     target,
     TypeFormatFlags.NoTruncation | TypeFormatFlags.UseFullyQualifiedType,
@@ -113,17 +115,45 @@ function build(
       (handler !== local?.handler ? handler?.contextual : undefined);
 
     const label = path.join(".") || "<global>";
-    if (validation && (!validated || validated.isAny())) {
-      issues.add(label + ": validation must return a synchronous ArkType schema with known output");
+    const validOutput = validated && !validated.isAny()
+      ? validated : undefined;
+    const required = contract && !contract.isAny() && !contract.isUnknown()
+      ? contract : undefined;
+    const mismatch = !!(validOutput && required && !validOutput.isAssignableTo(required));
+
+    // The supplied validator is preferred when compatible. Otherwise the
+    // resolved handler contract supplies the generated schema, if representable.
+    // Never execute or mutate the user's actual validation function.
+    if (!validOutput || mismatch) {
+      const fallback = required && handler
+        ? typeToValidation(required, handler.node)
+        : undefined;
+      if (validation || required) validationOverrides.set(key(path), fallback);
+
+      if (validation || (required && !fallback)) {
+        // Report once per source pair rather than repeating inherited issues
+        // for every table/method/role combination.
+        const issueKey = JSON.stringify([
+          validation?.node.getStart(), handler?.node.getStart(),
+          print(validOutput), print(required),
+        ]);
+        const reason = mismatch
+          ? "validation produces " + print(validOutput) + " but handler requires " + print(required)
+          : validation
+            ? "validation has no statically known ArkType output"
+            : "handler input has no supported generated schema";
+        if (!issues.has(issueKey)) {
+          issues.set(issueKey, label + ": " + reason + (fallback
+            ? "; generated validation tree uses the handler type. Fix the supplied validator before using it at runtime."
+            : "; no safe generated schema is available."));
+        }
+      }
     }
 
-    if (validated && contract && !validated.isAssignableTo(contract)) {
-      issues.add(label + ": validation produces " + print(validated) +
-        " but handler requires " + print(contract));
-    }
-
-    const expected = print(contract);
-    const input = print(local?.handler?.input ?? validated);
+    const expected = print(required);
+    const input = print(local?.handler?.input ?? (
+      mismatch || !validOutput ? required : validOutput
+    ));
     const signatures: Record<Hook, string> = {
       validation: '(args: import("bota-cms").BotaRequest) => ' +
         '{ (data: unknown): unknown; readonly infer: ' + expected + ' }',
@@ -148,7 +178,7 @@ function build(
     return out;
   }
 
-  return { tree: visit(returns.shape, []), issues: [...issues] };
+  return { tree: visit(returns.shape, []), issues: [...issues.values()], validationOverrides };
 }
 
 /**
@@ -179,11 +209,13 @@ export function generateTypes(
     // Reset stale generated types before starting.
     target.replaceWithText(declaration({}));
     for (let pass = 0; pass < 6; pass++) {
-      const { tree, issues } = build(config, returns, target);
+      const { tree, issues, validationOverrides } = build(config, returns, target);
       const code = declaration(tree);
 
       if (code === target.getFullText()) {
-        if (issues.length) throw Error(issues.join("\n"));
+        // A mismatch is an editor diagnostic, not a generation failure.
+        // The generated validation signature exposes the required type.
+        for (const issue of issues) console.warn("[Bota] " + issue);
 
         const errors = target.getPreEmitDiagnostics()
           .filter(d => d.getCategory() === ts.DiagnosticCategory.Error);
@@ -191,6 +223,7 @@ export function generateTypes(
           throw Error(project.formatDiagnosticsWithColorAndContext(errors));
         }
 
+        returns.validationOverrides = validationOverrides;
         return tree;
       }
       target.replaceWithText(code);

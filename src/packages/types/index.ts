@@ -58,6 +58,7 @@ export async function generate() {
     functions,
     apiConfig,
     defaultRole,
+    returns.validationOverrides,
   );
 
 
