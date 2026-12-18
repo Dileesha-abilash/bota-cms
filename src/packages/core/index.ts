@@ -21,7 +21,7 @@ type Config<Tables extends readonly string[], Roles extends readonly string[]> =
   tables: Tables;
   methods: readonly Method[];
   roles: Roles;
-  functions?: FunctionConfig<Tables, Roles>[];
+  functions?: readonly FunctionConfig<Tables, Roles>[];
   defaultRole: Roles[number];
 };
 function getPath(object: unknown, path: string[]): unknown {
@@ -36,6 +36,35 @@ function getPath(object: unknown, path: string[]): unknown {
 
   return current;
 }
+
+type FunctionName<F, B, M, R> = F extends {
+  name: infer N extends string;
+  tables: readonly (infer Table)[];
+  methods?: readonly (infer Op)[];
+  roles?: readonly (infer Role)[];
+}
+  ? B extends Table
+    ? M extends Op
+      ? R extends Role
+        ? N
+        : never
+      : never
+    : never
+  : never;
+
+// Generic constraints permit extra object keys. Reject misplaced custom names
+// without adding them to the editor's completion list.
+type CheckPlacement<T, Shape, Names extends string> = {
+  [
+    K in keyof T as K extends keyof Shape
+      ? K extends "handler" | "validation" | "onSuccess" | "onError"
+        ? never
+        : K
+      : K extends Names
+        ? K
+        : never
+  ]: K extends keyof Shape ? CheckPlacement<T[K], NonNullable<Shape[K]>, Names> : never;
+};
 
 type At<T, K> = K extends keyof T ? T[K] : never;
 type HookAt<L, H, C> = [C] extends [never] ? At<L, H> : At<At<L, C>, H>;
@@ -62,12 +91,19 @@ export function defineBota<
   const Roles extends readonly string[],
   const Methods extends readonly Method[],
   const Default extends Roles[number],
->(config: Config<Tables, Roles> & { methods: Methods; defaultRole: Default }, define: T) {
+  const Functions extends readonly FunctionConfig<Tables, Roles>[] = [],
+>(
+  config: Config<Tables, Roles> & { methods: Methods; defaultRole: Default; functions?: Functions },
+  define: T &
+    (keyof BotaRegistry extends never
+      ? unknown
+      : CheckPlacement<NoInfer<T>, BotaRegistry, Functions[number]["name"]>),
+) {
   function api<
     const B extends Tables[number],
     const M extends Methods[number],
     const R extends string,
-    const C extends string = never,
+    const C extends FunctionName<Functions[number], NoInfer<B>, NoInfer<M>, NoInfer<R>> = never,
   >(options: {
     table: B;
     method: M;
@@ -82,18 +118,21 @@ export function defineBota<
       !config.roles.includes(role)
     )
       throw Error("Unknown Bota table, method or role");
-    if (
-      customFunction !== undefined &&
-      !config.functions?.some(
-        (f) =>
-          f.name === customFunction &&
-          f.tables.includes(table) &&
-          (!f.methods || f.methods.includes(method)) &&
-          (!f.roles || f.roles.includes(role)),
-      )
-    )
+    const matched = config.functions?.find(
+      (f) =>
+        f.name === customFunction &&
+        f.tables.includes(table) &&
+        (!f.methods || f.methods.includes(method)) &&
+        (!f.roles || f.roles.includes(role)),
+    );
+    if (customFunction !== undefined && !matched)
       throw Error("Unknown or disabled custom function: " + customFunction);
-    const paths = fallbackPaths([table, method, role], config.defaultRole, customFunction);
+    const paths = fallbackPaths(
+      [table, method, role],
+      config.defaultRole,
+      customFunction,
+      matched?.methods !== undefined,
+    );
     function resolve(hook: string) {
       for (const path of paths) {
         const fn = getPath(define, [...path, hook]);

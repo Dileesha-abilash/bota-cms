@@ -90,7 +90,8 @@ function collect(api: ObjectLiteralExpression) {
 function candidates(path: string[], opts: ReturnAnalysis) {
   const base = path.slice();
   const custom = opts.customNames.includes(base.at(-1) ?? "") ? base.pop() : undefined;
-  return fallbackPaths(base, opts.defaultRole, custom);
+  const scoped = base.length >= 2;
+  return fallbackPaths(base, opts.defaultRole, custom, scoped);
 }
 
 function field(t: Type | undefined, name: string, node: Node) {

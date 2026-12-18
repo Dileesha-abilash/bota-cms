@@ -124,7 +124,15 @@ export function extractValidationTree(
             : [table, method, role]);
         if (validationOverrides.has(endpoint)) return validationOverrides.get(endpoint);
 
-        const paths = fallbackPaths([table,method,role],defaultRole,customFunction);
+        const scoped = functions.some(f => f.name === customFunction &&
+            f.tables.includes(table) && f.methods?.includes(method));
+        // Table functions have one config node but may inherit different schemas per endpoint.
+        if (customFunction && !scoped) {
+            const tableKey = JSON.stringify([table, customFunction]);
+            if (validationOverrides.has(tableKey)) return validationOverrides.get(tableKey);
+            return getValidation([table, customFunction]) ?? resolveValidation(table, method, role);
+        }
+        const paths = fallbackPaths([table, method, role], defaultRole, customFunction, scoped);
         // First matching validation wins
         for (const path of paths) {
             const validation = getValidation(path);

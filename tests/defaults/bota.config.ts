@@ -12,7 +12,10 @@ export const bota = defineBota(
     methods,
     roles: ["student", "guest"],
     defaultRole: "guest",
-    functions: [{ name: "getNames", tables: ["channel"], methods: ["read"] }],
+    functions: [
+      { name: "getNames", tables: ["channel"], methods: ["read"] },
+      { name: "summary", tables: ["channel"] },
+    ],
   },
   {
     validation: defaultValidation,
@@ -34,6 +37,11 @@ export const bota = defineBota(
       },
     },
     channel: {
+      summary: {
+        handler() {
+          return "table";
+        },
+      },
       read: {
         onSuccess(rows) {
           rows.map((row) => row.name);

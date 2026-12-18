@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { type } from "arktype";
 import { eq } from "drizzle-orm";
-import { defineBotaFunctions } from "bota-cms";
+import { defineBota, defineBotaFunctions, type BotaRegistry } from "bota-cms";
 import * as schema from "./schema";
 import { bota, db, defaults, tables } from "./bota.config";
 import { validationTree } from "./.bota/bota.validation.generated";
@@ -15,7 +15,41 @@ assert(validationTree.post.create.student({ title: 4 }) instanceof type.errors);
 assert(validationTree.channel.create.guest({ title: "no" }) instanceof type.errors);
 assert(!("internal" in validationTree));
 const readonly = defineBotaFunctions(db, schema, ["read"]);
+const scopeConfig = {
+  tables,
+  methods: ["read", "create"],
+  roles: ["guest"],
+  defaultRole: "guest",
+  functions: [
+    { name: "getNames", tables: ["channel"], methods: ["read"] },
+    { name: "summary", tables: ["channel"] },
+  ],
+} as const;
 if (false) {
+  const registry = {} as BotaRegistry;
+  registry.channel?.read?.getNames;
+  registry.channel?.read?.student?.getNames;
+  registry.channel?.summary;
+  // @ts-expect-error no global custom functions
+  registry.getNames;
+  // @ts-expect-error table-only functions stay inside the table
+  registry.summary;
+  // @ts-expect-error method-scoped functions cannot appear on the table
+  registry.channel?.getNames;
+  // @ts-expect-error no other read endpoints
+  registry.post?.read?.getNames;
+  // @ts-expect-error no other method
+  registry.channel?.create?.getNames;
+  // @ts-expect-error table-only functions are not repeated on methods
+  registry.channel?.read?.summary;
+  // @ts-expect-error invalid custom function for this method
+  bota.api({ table: "channel", method: "create", request, customFunction: "getNames" });
+  // @ts-expect-error invalid custom function for this table
+  bota.api({ table: "post", method: "read", request, customFunction: "getNames" });
+  // @ts-expect-error reject extra root property even alongside a valid handler
+  defineBota(scopeConfig, { handler: defaults.defaultHandler, getNames: {} });
+  // @ts-expect-error reject misplaced property even next to a valid method
+  defineBota(scopeConfig, { channel: { read: {}, getNames: {} } });
   // @ts-expect-error not a table
   tables.include("unrelated");
   // @ts-expect-error typo
@@ -71,4 +105,11 @@ const fallback = bota.api({
   customFunction: "getNames",
 });
 assert.deepEqual(fallback.handler(), ["custom"]);
+for (const method of ["create", "read"] as const) {
+  const summary = bota.api({ table: "channel", method, request, customFunction: "summary" });
+  assert.equal(summary.handler(), "table");
+}
+assert(validationTree.channel.create.summary.guest({ name: 12 }) instanceof type.errors);
+assert(!("getNames" in validationTree.post.read));
+assert(!("getNames" in validationTree.channel.create));
 console.log("Default functions passed");
