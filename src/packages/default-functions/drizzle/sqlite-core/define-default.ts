@@ -84,28 +84,23 @@ export function defineBotaFunctions<
     return createTableHandlers(db, table as Table<N>);
   }
 
-  function defaultCreate<N extends EnabledTable<"create">>(
-    table: N,
-    values: SQLiteInsertValue<Table<N>>,
-  ) {
-    return resolve(table, "create").create(values);
+  /** Bind the table once and reuse the returned insert function. */
+  function defaultCreate<N extends EnabledTable<"create">>(table: N) {
+    return resolve(table, "create").create;
   }
 
   function defaultRead<N extends EnabledTable<"read">>(table: N) {
-    return resolve(table, "read").read();
+    return resolve(table, "read").read;
   }
 
   /** Chain .where(...) before awaiting to restrict the update. */
-  function defaultUpdate<N extends EnabledTable<"update">>(
-    table: N,
-    values: SQLiteUpdateSetSource<Table<N>>,
-  ) {
-    return resolve(table, "update").update(values);
+  function defaultUpdate<N extends EnabledTable<"update">>(table: N) {
+    return resolve(table, "update").update;
   }
 
   /** Chain .where(...) before awaiting to restrict the deletion. */
   function defaultDelete<N extends EnabledTable<"delete">>(table: N) {
-    return resolve(table, "delete").delete();
+    return resolve(table, "delete").delete;
   }
 
   /** Resolve a path such as "users.create" to a callable handler. */
