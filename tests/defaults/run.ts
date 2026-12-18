@@ -8,6 +8,12 @@ import { validationTree } from "./.bota/bota.validation.generated";
 
 assert.deepEqual([...tables], ["post", "channel"]);
 const request = { body: { title: "Hello" }, role: { role: "guest" } } as const;
+const direct = bota.api({ table: "channel", method: "create", request });
+const nameSchema = direct.validation(request);
+assert.equal(nameSchema, bota.config.channel.create.validation);
+assert(nameSchema({ name: "" }) instanceof type.errors);
+assert(validationTree.channel.create.student({ name: "" }) instanceof type.errors);
+assert.equal(nameSchema.assert({ name: "Bota" }).name, "Bota");
 const guest = bota.api({ table: "post", method: "create", request });
 const check = guest.validation(request);
 assert(check({ title: 4 }) instanceof type.errors);
@@ -26,6 +32,20 @@ const scopeConfig = {
   ],
 } as const;
 if (false) {
+  type Validation = NonNullable<
+    NonNullable<NonNullable<BotaRegistry["channel"]>["create"]>["validation"]
+  >;
+  const valid: Validation = type({ name: "string" });
+  const callback: Validation = (req) => {
+    req.role.role.toUpperCase();
+    return type({ name: "string" });
+  };
+  // @ts-expect-error name is required by the inherited create handler
+  const missing: Validation = type({ id: "number" });
+  // @ts-expect-error name must be a string
+  const wrong: Validation = type({ name: "number" });
+  // @ts-expect-error the callback must produce the same fields
+  const wrongCallback: Validation = () => type({ name: "number" });
   const registry = {} as BotaRegistry;
   registry.channel?.read?.getNames;
   registry.channel?.read?.student?.getNames;
@@ -63,6 +83,9 @@ if (false) {
   // @ts-expect-error incorrect validation output
   const bad: typeof check.infer = { title: 42 };
 }
+await db.run("create table channels (id integer primary key, name text not null)");
+const [created] = await direct.handler(nameSchema.assert({ name: "Bota" })).returning();
+assert.equal(created?.name, "Bota");
 await db.run("create table posts (id integer primary key, title text not null)");
 await guest.handler(check.assert(request.body));
 const student = bota.api({

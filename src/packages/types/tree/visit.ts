@@ -53,7 +53,18 @@ function collect(api: ObjectLiteralExpression) {
         row[name] = { kind, output: factory, node: value };
         continue;
       }
-      const signatures = value.getType().getCallSignatures();
+      // An ArkType schema is itself callable. Its call returns data or ArkErrors,
+      // whereas a lifecycle callback returns the schema.
+      const signatures = factory.getCallSignatures();
+      if (
+        name === "validation" &&
+        signatures.length &&
+        factory.getProperty("infer") &&
+        factory.getProperty("~standard")
+      ) {
+        row.validation = { output: factory, node: value };
+        continue;
+      }
       const sig = signatures[0];
       if (
         !sig ||
@@ -118,7 +129,13 @@ function specialize(
   if (isValidation) return { ...meta, output: bound };
   const sig = bound.getCallSignatures()[0]!;
   const result = sig.getReturnType();
-  return { ...meta, output: result.getAwaitedType() ?? result };
+  // The database builder also accepts SQL expressions and placeholders.
+  // Use the corresponding Drizzle validator for the plain request fields.
+  const input =
+    method === "create" || method === "update"
+      ? field(field(endpoint, "validation", node), "infer", node)
+      : undefined;
+  return { ...meta, input, output: result.getAwaitedType() ?? result };
 }
 
 function validationExpression(
@@ -260,12 +277,15 @@ function build(
     const input = print(
       local?.handler?.input ?? (mismatch || !validOutput ? required : validOutput),
     );
+    const schemaType = "{ (data: unknown): unknown; readonly infer: " + expected + " }";
+    // Keep just one contextual call signature so validation(request) is typed.
+    const direct =
+      'Function & { readonly "~standard": { readonly vendor: string }; readonly infer: ' +
+      expected +
+      " }";
     const signatures: Record<Hook, string> = {
       validation:
-        '(args: import("bota-cms").BotaRequest) => ' +
-        "{ (data: unknown): unknown; readonly infer: " +
-        expected +
-        " }",
+        "(" + direct + ') | ((args: import("bota-cms").BotaRequest) => ' + schemaType + ")",
       handler: "(args: " + input + ") => unknown",
       onSuccess: "(args: Awaited<" + print(handler?.output) + ">) => void",
       onError: "(args: Error) => void",

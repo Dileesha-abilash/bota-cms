@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { defineBota, defineBotaTables, defineBotaFunctions } from "bota-cms";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
@@ -37,6 +38,9 @@ export const bota = defineBota(
       },
     },
     channel: {
+      create: {
+        validation: type({ name: "string > 0" }),
+      },
       summary: {
         handler() {
           return "table";

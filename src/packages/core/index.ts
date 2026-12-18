@@ -77,7 +77,11 @@ type Bound<F, B, M, H> = F extends { __botaKind: string; __botaRoutes?: infer Ro
   ? H extends "validation"
     ? (request: BotaRequest) => At<At<At<Routes, B>, M>, H>
     : At<At<At<Routes, B>, M>, H>
-  : F;
+  : H extends "validation"
+    ? F extends { readonly infer: unknown; readonly "~standard": unknown }
+      ? (request: BotaRequest) => F
+      : F
+    : F;
 type Hooks<T, B, M, R, D, C> = {
   [H in "handler" | "validation" | "onSuccess" | "onError"]: First<
     Bound<First<FindHook<T, B, M, R, D, H, C>, FindHook<T, B, M, R, D, H, never>>, B, M, H>,
@@ -137,6 +141,10 @@ export function defineBota<
       for (const path of paths) {
         const fn = getPath(define, [...path, hook]);
         if (typeof fn !== "function") continue;
+        // ArkType's infer property exists only in TypeScript. Use the
+        // Standard Schema vendor at runtime and keep validation(request) stable.
+        if (hook === "validation" && Reflect.get(fn, "~standard")?.vendor === "arktype")
+          return (_request: BotaRequest) => fn;
         if (!Object.hasOwn(fn, "__botaKind")) return fn;
         const kind = Reflect.get(fn, "__botaKind");
         if (hook === "validation" && kind === "validation") {
