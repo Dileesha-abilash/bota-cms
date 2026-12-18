@@ -26,7 +26,10 @@ try {
   const generatedValidation = () => readFileSync(validationPath, "utf8");
   let version = 0;
   const loadSchema = async () => {
-    const module = await import(pathToFileURL(validationPath).href + "?v=" + (++version));
+    // Bun can reuse the old module for query-only URL changes.
+    const snapshot = join(fixture, ".bota", "validation-" + (++version) + ".ts");
+    writeFileSync(snapshot, generatedValidation());
+    const module = await import(pathToFileURL(snapshot).href);
     return module.validationTree.post.create.guest;
   };
   function setup(body: string, withFunctions = true) {
@@ -52,8 +55,8 @@ try {
   setup(`validation(args) { return type({name:"string"}); },
     handler(args) { return args.name.toUpperCase(); },
     onSuccess(name) { name.toUpperCase(); },
-    publish: { validation() { return type("boolean"); }, handler(flag) { return flag.valueOf(); } },
-    post: { create: {
+    post: { publish: { validation() { return type("boolean"); }, handler(flag) { return flag.valueOf(); } },
+    create: {
       guest: { validation() { return type("string"); }, handler: fun },
       admin: { handler: fun, onSuccess(n) { n.toFixed(); } }
     }}`);

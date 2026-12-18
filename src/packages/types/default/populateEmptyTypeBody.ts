@@ -13,13 +13,9 @@ export function populateEmptyTypeBody(
 
   const body = createLifecycle();
 
-  for (const fn of customFunctions) {
-    body[fn.name] = createLifecycle();
-  }
-
   for (const table of tables) {
     const tableBody = createLifecycle();
-    for (const fn of customFunctions.filter(fn => fn.tables.includes(table))) {
+    for (const fn of customFunctions.filter(fn => !fn.methods && fn.tables.includes(table))) {
       tableBody[fn.name] = createLifecycle();
     }
 
@@ -27,8 +23,7 @@ export function populateEmptyTypeBody(
       const methodBody = createLifecycle();
 
       const applicableFunctions = customFunctions.filter(
-        fn => fn.tables.includes(table) &&
-          (!fn.methods || fn.methods.includes(method))
+        fn => fn.tables.includes(table) && fn.methods?.includes(method)
       );
 
       // Add custom functions at method level
