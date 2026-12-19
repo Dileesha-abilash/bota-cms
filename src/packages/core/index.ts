@@ -1,7 +1,7 @@
 import { fallbackPaths } from "./fallback";
 import type { Method } from "./types/Method";
 
-export interface BotaRegistry {}
+export interface BotaRegistry { }
 export interface BotaRequest {
   body: unknown;
   role: {
@@ -44,25 +44,25 @@ type FunctionName<F, B, M, R> = F extends {
   roles?: readonly (infer Role)[];
 }
   ? B extends Table
-    ? M extends Op
-      ? R extends Role
-        ? N
-        : never
-      : never
-    : never
+  ? M extends Op
+  ? R extends Role
+  ? N
+  : never
+  : never
+  : never
   : never;
 
 // Generic constraints permit extra object keys. Reject misplaced custom names
 // without adding them to the editor's completion list.
 type CheckPlacement<T, Shape, Names extends string> = {
   [
-    K in keyof T as K extends keyof Shape
-      ? K extends "handler" | "validation" | "onSuccess" | "onError"
-        ? never
-        : K
-      : K extends Names
-        ? K
-        : never
+  K in keyof T as K extends keyof Shape
+  ? K extends "handler" | "validation" | "onSuccess" | "onError"
+  ? never
+  : K
+  : K extends Names
+  ? K
+  : never
   ]: K extends keyof Shape ? CheckPlacement<T[K], NonNullable<Shape[K]>, Names> : never;
 };
 
@@ -75,13 +75,13 @@ type FindHook<T, B, M, R, D, H, C, P = At<T, B>, Q = At<P, M>> = First<
 >;
 type Bound<F, B, M, H> = F extends { __botaKind: string; __botaRoutes?: infer Routes }
   ? H extends "validation"
-    ? (request: BotaRequest) => At<At<At<Routes, B>, M>, H>
-    : At<At<At<Routes, B>, M>, H>
+  ? (request: BotaRequest) => At<At<At<Routes, B>, M>, H>
+  : At<At<At<Routes, B>, M>, H>
   : H extends "validation"
-    ? F extends { readonly infer: unknown; readonly "~standard": unknown }
-      ? (request: BotaRequest) => F
-      : F
-    : F;
+  ? F extends { readonly infer: unknown; readonly "~standard": unknown }
+  ? (request: BotaRequest) => F
+  : F
+  : F;
 type Hooks<T, B, M, R, D, C> = {
   [H in "handler" | "validation" | "onSuccess" | "onError"]: First<
     Bound<First<FindHook<T, B, M, R, D, H, C>, FindHook<T, B, M, R, D, H, never>>, B, M, H>,
@@ -168,5 +168,5 @@ export function defineBota<
       onError: resolve("onError"),
     } as Hooks<T, B, M, R, Default, C>;
   }
-  return { api, config: define };
+  return { api, define, options: config };
 }
