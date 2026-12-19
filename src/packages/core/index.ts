@@ -168,5 +168,6 @@ export function defineBota<
       onError: resolve("onError"),
     } as Hooks<T, B, M, R, Default, C>;
   }
-  return { api, config: define };
+
+  return { api, define, options: config };
 }
